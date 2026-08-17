@@ -1,0 +1,56 @@
+# AI Voice Agent & Booking Automation Platform
+
+## Overview
+
+AI-powered voice assistant built for a driving instructor to automate customer enquiries and booking requests.
+
+## Tech Stack
+
+- ElevenLabs
+- Twilio
+- n8n
+- Google Sheets
+- Microsoft Excel
+- Webhooks
+- APIs
+
+## Features
+
+- Handles incoming phone calls
+- AI-powered voice conversations
+- Captures lead information
+- Stores customer data automatically
+- Updates CRM records
+- Automates workflow processes
+
+## Architecture
+
+Customer
+↓
+Twilio Phone Number
+↓
+ElevenLabs Voice Agent
+↓
+n8n Workflow
+↓
+Google Sheets
+↓
+Excel CRM
+
+## Screenshots
+
+See the screenshots folder.
+
+## Skills Demonstrated
+
+- AI Automation
+- Workflow Development
+- API Integration
+- Webhook Configuration
+- CRM Automation
+- Voice AI Design
+- Problem Solving
+
+## Status
+
+Prototype completed and tested.

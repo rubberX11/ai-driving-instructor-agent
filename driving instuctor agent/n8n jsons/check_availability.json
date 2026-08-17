@@ -1,0 +1,154 @@
+{
+  "name": "check_availability",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "e5ae52f7-7cc3-496a-85b4-4b5e3775261c",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -768,
+        -112
+      ],
+      "id": "4bb7b7ab-57f6-4dba-b32f-ac6b623c37c0",
+      "name": "Webhook",
+      "webhookId": "e5ae52f7-7cc3-496a-85b4-4b5e3775261c"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "mohammedsamee1602@gmail.com",
+          "mode": "list",
+          "cachedResultName": "mohammedsamee1602@gmail.com"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $('Build Times').item.json.requested_date + 'T00:00:00+01:00' }}",
+        "timeMax": "={{ $('Build Times').item.json.requested_date + 'T23:59:59+01:00' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -320,
+        96
+      ],
+      "id": "67f99954-e5df-4159-9dfa-384ac180850e",
+      "name": "Get many events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "b4q7Bo7R9vAG8z1X",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json.body ?? $json;\n\nconst date = input.date;\nconst time = input.time;\nconst duration = Number(input.duration_hours);\n\nif (!date || !time || ![1, 2].includes(duration)) {\n  return {\n    valid: false,\n    error: \"date, time and duration_hours are required\"\n  };\n}\n\nconst start = new Date(`${date}T${time}:00+01:00`);\n\nif (Number.isNaN(start.getTime())) {\n  return {\n    valid: false,\n    error: \"Invalid date or time\"\n  };\n}\n\nconst end = new Date(\n  start.getTime() + duration * 60 * 60 * 1000\n);\n\n// Business hours\nconst [hour, minute] = time.split(\":\").map(Number);\n\nconst startMinutes = hour * 60 + minute;\nconst endMinutes = startMinutes + duration * 60;\n\nif (startMinutes < 8 * 60 || endMinutes > 20 * 60) {\n  return {\n    valid: false,\n    error: \"Requested lesson is outside operating hours\"\n  };\n}\n\n// 15-minute buffer\nconst bufferMs = 15 * 60 * 1000;\n\nconst availabilityStart = new Date(\n  start.getTime() - bufferMs\n);\n\nconst availabilityEnd = new Date(\n  end.getTime() + bufferMs\n);\n\nreturn {\n  valid: true,\n  requested_date: date,\n  requested_time: time,\n  duration_hours: duration,\n\n  start_time: start.toISOString(),\n  end_time: end.toISOString(),\n\n  availability_start: availabilityStart.toISOString(),\n  availability_end: availabilityEnd.toISOString()\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        -48
+      ],
+      "id": "a190e2d4-d1d6-4499-96c9-43b415867d70",
+      "name": "Build Times"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        224,
+        16
+      ],
+      "id": "e7a31c12-ab8a-42ae-92a1-47368c708a77",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.all();\nconst booking = $('Build Times').first().json;\n\nconst durationHours = booking.duration_hours;\nconst durationMs = durationHours * 60 * 60 * 1000;\nconst bufferMs = 15 * 60 * 1000;\n\n// ---------------------------------\n// BUILD CALENDAR EVENT LIST\n// ---------------------------------\n\nconst calendarEvents = [];\n\nfor (const item of events) {\n  const event = item.json;\n\n  if (!event.start || !event.end) continue;\n\n  const eventStart = new Date(event.start.dateTime || event.start);\n  const eventEnd = new Date(event.end.dateTime || event.end);\n\n  if (\n    !Number.isNaN(eventStart.getTime()) &&\n    !Number.isNaN(eventEnd.getTime())\n  ) {\n    calendarEvents.push({\n      start: eventStart,\n      end: eventEnd\n    });\n  }\n}\n\n// ---------------------------------\n// CHECK WHETHER SLOT IS AVAILABLE\n// ---------------------------------\n\nfunction isSlotAvailable(start, end) {\n  const bufferedStart = new Date(start.getTime() - bufferMs);\n  const bufferedEnd = new Date(end.getTime() + bufferMs);\n\n  for (const event of calendarEvents) {\n    if (\n      event.start < bufferedEnd &&\n      event.end > bufferedStart\n    ) {\n      return false;\n    }\n  }\n\n  return true;\n}\n\n// ---------------------------------\n// REQUESTED SLOT\n// ---------------------------------\n\nconst requestedStart = new Date(booking.start_time);\nconst requestedEnd = new Date(booking.end_time);\n\nif (isSlotAvailable(requestedStart, requestedEnd)) {\n  return [{\n    json: {\n      success: true,\n      available: true,\n      date: booking.requested_date,\n      time: booking.requested_time,\n      duration_hours: durationHours,\n      alternatives: []\n    }\n  }];\n}\n\n// ---------------------------------\n// GENERATE EVERY POSSIBLE SLOT\n// ---------------------------------\n\nconst date = booking.requested_date;\n\n// BST for current testing.\n// Later we should replace hardcoded +01:00 with proper Europe/London handling.\nconst openingTime = new Date(`${date}T08:00:00+01:00`);\nconst closingTime = new Date(`${date}T20:00:00+01:00`);\n\nconst candidates = [];\n\nlet candidateStart = new Date(openingTime);\n\nwhile (candidateStart < closingTime) {\n\n  const candidateEnd = new Date(\n    candidateStart.getTime() + durationMs\n  );\n\n  if (candidateEnd > closingTime) {\n    break;\n  }\n\n  if (isSlotAvailable(candidateStart, candidateEnd)) {\n\n    const difference = Math.abs(\n      candidateStart.getTime() - requestedStart.getTime()\n    );\n\n    candidates.push({\n      start: new Date(candidateStart),\n      difference\n    });\n  }\n\n  candidateStart = new Date(\n    candidateStart.getTime() + 15 * 60 * 1000\n  );\n}\n\n// ---------------------------------\n// SORT BY CLOSENESS TO REQUEST\n// ---------------------------------\n\ncandidates.sort((a, b) => {\n  return a.difference - b.difference;\n});\n\n// ---------------------------------\n// PREVENT STUPID OVERLAPPING OPTIONS\n// ---------------------------------\n\nconst selected = [];\n\nfor (const candidate of candidates) {\n\n  const tooCloseToExistingOption = selected.some(existing => {\n    return Math.abs(\n      candidate.start.getTime() - existing.start.getTime()\n    ) < durationMs;\n  });\n\n  if (tooCloseToExistingOption) {\n    continue;\n  }\n\n  selected.push(candidate);\n\n  if (selected.length >= 3) {\n    break;\n  }\n}\n\n// ---------------------------------\n// FORMAT ALTERNATIVES\n// ---------------------------------\n\nconst alternatives = selected.map(candidate => {\n\n  const time = candidate.start.toLocaleTimeString(\n    'en-GB',\n    {\n      timeZone: 'Europe/London',\n      hour: '2-digit',\n      minute: '2-digit',\n      hour12: false\n    }\n  );\n\n  return {\n    date,\n    time\n  };\n});\n\n// ---------------------------------\n// RETURN RESULT\n// ---------------------------------\n\nreturn [{\n  json: {\n    success: true,\n    available: false,\n    date: booking.requested_date,\n    time: booking.requested_time,\n    duration_hours: durationHours,\n    alternatives\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "bcecfa6c-9cbc-4fa0-a6a6-adcc098bc30e",
+      "name": "Check Availability"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build Times",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Times": {
+      "main": [
+        [
+          {
+            "node": "Get many events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events": {
+      "main": [
+        [
+          {
+            "node": "Check Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Availability": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "129870ef-7169-46d2-8dec-9ed7092715e2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c9921107ff92f865c5adb896a8793c7e16da6218fe43e415ecbd2d8780e78647"
+  },
+  "nodeGroups": [],
+  "id": "kU4xL82IHj5oTS6g",
+  "tags": []
+}

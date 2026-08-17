@@ -1,0 +1,88 @@
+{
+  "name": "Resolve Date",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "79ec9f6c-698a-45f0-9893-06c090c44f87",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -80,
+        -96
+      ],
+      "id": "3d196c9f-1b31-416f-86e1-a3339053fb0e",
+      "name": "Webhook",
+      "webhookId": "79ec9f6c-698a-45f0-9893-06c090c44f87"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json.body ?? $json;\n\nconst referenceType = input.reference_type;\nconst weekday = input.weekday?.toLowerCase();\nconst amount = Number(input.amount || 0);\nconst currentDate = input.current_date;\n\nif (!currentDate) {\n  return {\n    success: false,\n    error: \"current_date is required\"\n  };\n}\n\nconst [year, month, day] = currentDate.split(\"-\").map(Number);\n\nconst today = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));\n\nconst weekdays = {\n  sunday: 0,\n  monday: 1,\n  tuesday: 2,\n  wednesday: 3,\n  thursday: 4,\n  friday: 5,\n  saturday: 6\n};\n\nfunction addDays(date, days) {\n  const result = new Date(date);\n  result.setUTCDate(result.getUTCDate() + days);\n  return result;\n}\n\nfunction formatISO(date) {\n  return date.toISOString().slice(0, 10);\n}\n\nfunction formatSpoken(date) {\n  return new Intl.DateTimeFormat(\"en-GB\", {\n    weekday: \"long\",\n    day: \"numeric\",\n    month: \"long\",\n    year: \"numeric\",\n    timeZone: \"UTC\"\n  }).format(date);\n}\n\nlet result;\n\nif (referenceType === \"today\") {\n  result = today;\n}\n\nelse if (referenceType === \"tomorrow\") {\n  result = addDays(today, 1);\n}\n\nelse if (referenceType === \"day_after_tomorrow\") {\n  result = addDays(today, 2);\n}\n\nelse if (referenceType === \"in_x_days\") {\n  result = addDays(today, amount);\n}\n\nelse if (referenceType === \"in_x_weeks\") {\n  result = addDays(today, amount * 7);\n}\n\nelse if (referenceType === \"this_weekday\") {\n  const target = weekdays[weekday];\n\n  if (target === undefined) {\n    return {\n      success: false,\n      error: \"Invalid weekday\"\n    };\n  }\n\n  const current = today.getUTCDay();\n  const daysAhead = (target - current + 7) % 7;\n\n  result = addDays(today, daysAhead);\n}\n\nelse if (referenceType === \"next_weekday\") {\n  const target = weekdays[weekday];\n\n  if (target === undefined) {\n    return {\n      success: false,\n      error: \"Invalid weekday\"\n    };\n  }\n\n  const current = today.getUTCDay();\n\n  let daysAhead = (target - current + 7) % 7;\n\n  if (daysAhead === 0) {\n    daysAhead = 7;\n  }\n\n  result = addDays(today, daysAhead + 7);\n}\n\nelse {\n  return {\n    success: false,\n    error: \"Unsupported reference_type\"\n  };\n}\n\nreturn {\n  success: true,\n  resolved_date: formatISO(result),\n  resolved_date_spoken: formatSpoken(result)\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        80
+      ],
+      "id": "a49ff540-6cc0-4276-8f21-10d45cf6fe4e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        368,
+        80
+      ],
+      "id": "9e9c7121-b1fa-4000-82e0-790aa281c2dc",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "68026f13-2ac6-41e2-8555-9cfc3e58570f",
+  "meta": {
+    "instanceId": "c9921107ff92f865c5adb896a8793c7e16da6218fe43e415ecbd2d8780e78647"
+  },
+  "nodeGroups": [],
+  "id": "t6vo6hJmXnHULHZA",
+  "tags": []
+}

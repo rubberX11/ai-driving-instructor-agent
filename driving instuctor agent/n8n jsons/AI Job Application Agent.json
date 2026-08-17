@@ -1,0 +1,799 @@
+{
+  "name": "AI Job Application Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1488,
+        -656
+      ],
+      "id": "6e41a1bc-bdac-4c6d-9202-8712410a9a94",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.adzuna.com/v1/api/jobs/gb/search/1",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "app_id",
+              "value": "f3555fd4"
+            },
+            {
+              "name": "app_key",
+              "value": "227ea1e1c99568165a0d0cddca84bfab"
+            },
+            {
+              "name": "what",
+              "value": "AI Automation Engineer"
+            },
+            {
+              "name": "where",
+              "value": "London"
+            },
+            {
+              "name": "max_days_old",
+              "value": "7"
+            },
+            {
+              "name": "results_per_page",
+              "value": "20"
+            },
+            {
+              "name": "sort_by",
+              "value": "date"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -1264,
+        -656
+      ],
+      "id": "44d5769c-d9dc-4c61-8ec9-a509401b3b16",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $json.results || [];\n\nconst targetTitleTerms = [\n  'ai automation',\n  'ai engineer',\n  'artificial intelligence engineer',\n  'ai solutions',\n  'ai solution',\n  'ai consultant',\n  'automation engineer',\n  'automation analyst',\n  'ai analyst',\n  'ai implementation'\n];\n\nconst hardBlockedTitleTerms = [\n  'senior',\n  'sr.',\n  'lead',\n  'principal',\n  'staff',\n  'manager',\n  'director',\n  'head of',\n  'architect',\n  'security',\n  'soc',\n  'firmware',\n  'scientist',\n  'devops',\n  'backend',\n  'frontend',\n  'full stack',\n  'full-stack',\n  'technology business partner'\n];\n\nconst strongPythonPhrases = [\n  'strong python',\n  'advanced python',\n  'expert python',\n  'expertise in python',\n  'expertise with python',\n  'proficient in python',\n  'proficiency in python',\n  'deep python',\n  'extensive python'\n];\n\nconst experiencePatterns = [\n  /\\b[2-9]\\+?\\s*years?\\b/i,\n  /\\b[2-9]\\s*-\\s*[0-9]+\\s*years?\\b/i,\n  /\\bminimum\\s+(?:of\\s+)?[2-9]\\s*years?\\b/i,\n  /\\bat least\\s+[2-9]\\s*years?\\b/i\n];\n\nconst seen = new Set();\n\nconst allowedJobs = jobs.filter(job => {\n  const title = (job.title || '').toLowerCase();\n  const description = (job.description || '').toLowerCase();\n  const combined = `${title} ${description}`;\n\n  // Must actually look like one of your target job families\n  const relevant = targetTitleTerms.some(term =>\n    title.includes(term)\n  );\n\n  if (!relevant) {\n    return false;\n  }\n\n  // Kill obvious wrong-role / senior titles\n  if (hardBlockedTitleTerms.some(term =>\n    title.includes(term)\n  )) {\n    return false;\n  }\n\n  // Catch cases where Adzuna title hides seniority\n  const firstPartOfDescription = description.slice(0, 300);\n\n  if (\n    firstPartOfDescription.includes('senior ') ||\n    firstPartOfDescription.includes('lead ') ||\n    firstPartOfDescription.includes('principal ')\n  ) {\n    return false;\n  }\n\n  // Explicit strong Python = reject\n  if (strongPythonPhrases.some(phrase =>\n    combined.includes(phrase)\n  )) {\n    return false;\n  }\n\n  // Explicit 2+ years = reject\n  if (experiencePatterns.some(pattern =>\n    pattern.test(combined)\n  )) {\n    return false;\n  }\n\n  // Remove duplicates\n  if (seen.has(job.id)) {\n    return false;\n  }\n\n  seen.add(job.id);\n\n  return true;\n});\n\nreturn allowedJobs.map(job => ({\n  json: {\n    id: job.id,\n    title: job.title,\n    company: job.company?.display_name || '',\n    location: job.location?.display_name || '',\n    description: job.description || '',\n    created: job.created || '',\n    apply_url: job.redirect_url || '',\n    salary_min: job.salary_min ?? null,\n    salary_max: job.salary_max ?? null\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1040,
+        -656
+      ],
+      "id": "839b30c9-60bd-4cb8-a4cd-731b7fa005a4",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=You are evaluating whether a job is suitable for this specific entry-level candidate.\n\nTARGET ROLES:\n- AI Automation Engineer\n- AI Solutions Analyst\n- AI Consultant\n- Junior AI Engineer\n- Closely related entry-level AI automation / AI implementation roles\n\nCANDIDATE PROFILE:\n- Computing graduate\n- Entry-level only: 0–1 years professional experience\n- UK right to work without sponsorship\n- Comfortable with n8n, APIs, webhooks, AI agents, workflow automation, VAPI, ElevenLabs, Twilio, Google Calendar and Google Sheets\n- Basic/fundamental Python knowledge is acceptable\n- NOT targeting software-engineering-heavy roles\n- NOT targeting roles that REQUIRE strong, advanced, expert, production-level, or professional Python\n- Remote, hybrid and office roles are acceptable\n- London, Hertfordshire and Remote UK are acceptable\n- No minimum salary\n\nHARD REJECTION RULES:\nReject ONLY if the job description explicitly states one or more of the following:\n- Senior, Lead, Manager, Principal, Director, Head, Architect, Staff or Chief level\n- Requires 2+ years professional experience\n- Strong, advanced, expert, production-level, or professional Python is required\n- Strong software engineering is a core requirement\n- Primarily backend, frontend, full-stack, DevOps, cybersecurity, firmware, data engineering or ML engineering\n- Unpaid\n- Apprenticeship\n- Requires sponsorship the candidate cannot obtain\n\nIMPORTANT DECISION RULE:\nDO NOT reject based on assumptions.\n\nFor example:\n- \"Work with Python\" = acceptable\n- \"Exposure to Python\" = acceptable\n- \"Basic Python\" = acceptable\n- \"Python desirable\" = acceptable\n- \"Python nice to have\" = acceptable\n- \"Strong Python required\" = reject\n- \"Expert Python required\" = reject\n- \"Production Python experience required\" = reject\n\nDo not infer hidden requirements from salary, company, title, or technologies mentioned.\n\nIf the description does not explicitly state a disqualifying requirement, do not invent one.\n\nEvaluate this job only from the text provided.\n\nTITLE:\n{{ $json.title }}\n\nCOMPANY:\n{{ $json.company }}\n\nLOCATION:\n{{ $json.location }}\n\nDESCRIPTION:\n{{ $json.description }}\n\nReturn ONLY valid JSON in exactly this format:\n\n{\n  \"decision\": \"APPLY\",\n  \"score\": 0,\n  \"reason\": \"short explanation based only on explicit evidence\"\n}\n\nRules:\n- decision must be APPLY or REJECT\n- score must be 0–100\n- APPLY if suitable and no explicit hard rejection rule is triggered\n- REJECT only when an explicit hard rejection rule is triggered"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        -816,
+        -656
+      ],
+      "id": "b9988573-c305-4d20-807b-7cce48657c76",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "UXYaZfhork8tbY2h",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $json.output[0].content[0].text;\nconst result = JSON.parse(text);\n\n// Get the original job from the filtering Code node\nconst job = $('Code in JavaScript').item.json;\n\nreturn [{\n  json: {\n    ...job,\n    decision: result.decision,\n    score: result.score,\n    reason: result.reason\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        -656
+      ],
+      "id": "a6f0fda9-29d4-46cb-9948-4724c8316d36",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9fdde4f3-f337-42e7-9ff5-a7dc4eb1b2bc",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "APPLY",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        -656
+      ],
+      "id": "232d0590-afb4-46c0-a59c-8888c91a3b8b",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1mZ0m5lEpWWJGlA7ubz7PrH1mrupazw8x09l_7AvWuNs",
+          "mode": "list",
+          "cachedResultName": "AI_Job_Application_Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mZ0m5lEpWWJGlA7ubz7PrH1mrupazw8x09l_7AvWuNs/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 805629086,
+          "mode": "list",
+          "cachedResultName": "Applications",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mZ0m5lEpWWJGlA7ubz7PrH1mrupazw8x09l_7AvWuNs/edit#gid=805629086"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Job ID": "={{ $json.id }}",
+            "Title": "={{ $json.title }}",
+            "Company": "={{ $json.company }}",
+            "Location": "={{ $json.location }}",
+            "Date Posted": "={{ $json.created }}",
+            "Apply URL": "={{ $json.apply_url }}",
+            "Salary Min": "={{ $json.salary_min }}",
+            "Salary Max": "={{ $json.salary_max }}",
+            "AI Score": "={{ $json.score }}",
+            "AI Reason": "={{ $json.reason }}",
+            "Status": "READY TO APPLY"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Job ID",
+              "displayName": "Job ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date Posted",
+              "displayName": "Date Posted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Apply URL",
+              "displayName": "Apply URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary Min",
+              "displayName": "Salary Min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary Max",
+              "displayName": "Salary Max",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Score",
+              "displayName": "AI Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Reason",
+              "displayName": "AI Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date Applied",
+              "displayName": "Date Applied",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        432,
+        -656
+      ],
+      "id": "937d73ab-9ff1-4364-b406-7823f8af9caa",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oMKgYqJPiPCpgiWM",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1mZ0m5lEpWWJGlA7ubz7PrH1mrupazw8x09l_7AvWuNs",
+          "mode": "list",
+          "cachedResultName": "AI_Job_Application_Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mZ0m5lEpWWJGlA7ubz7PrH1mrupazw8x09l_7AvWuNs/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 805629086,
+          "mode": "list",
+          "cachedResultName": "Applications",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mZ0m5lEpWWJGlA7ubz7PrH1mrupazw8x09l_7AvWuNs/edit#gid=805629086"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Job ID",
+              "lookupValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -16,
+        -656
+      ],
+      "id": "4d79507b-9b0a-4723-a992-019e8cab725a",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oMKgYqJPiPCpgiWM",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "270ab570-b5ed-4d5f-b5c7-5891b439c9ad",
+              "leftValue": "={{ Object.keys($json).length }}",
+              "rightValue": "0",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        -656
+      ],
+      "id": "41354126-a882-4033-90dc-428384250cd7",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Create a web search query to find the official employer or recruiter job page for this vacancy.\n\nCompany: {{ $('Code in JavaScript1').item.json.company }}\nJob title: {{ $('Code in JavaScript1').item.json.title }}\nLocation: {{ $('Code in JavaScript1').item.json.location }}\n\nDo NOT invent or assume a company website/domain.\nDo NOT use site: unless a domain was explicitly provided in the input.\n\nReturn ONLY the search query."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        656,
+        -656
+      ],
+      "id": "f2004691-9323-4c7d-b1ab-5e17154655ed",
+      "name": "Message a model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "UXYaZfhork8tbY2h",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google"
+            },
+            {
+              "name": "q",
+              "value": "={{ $('Message a model1').item.json.output[0].content[0].text }}"
+            },
+            {
+              "name": "location",
+              "value": "united kingdom"
+            },
+            {
+              "name": "api_key",
+              "value": "24a0986e9ec2e6c0c02f3cf86ac5a0903d03164ef66afaec352feaeb0e9d0a24"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1008,
+        -656
+      ],
+      "id": "4a0ced52-b4f5-44e7-98fe-872e73fcdefa",
+      "name": "HTTP Request5"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $json.organic_results || [];\n\nconst blockedDomains = [\n  \"indeed.com\",\n  \"reed.co.uk\",\n  \"cwjobs.co.uk\",\n  \"itjobswatch.co.uk\",\n  \"bebee.com\",\n  \"jooble.org\",\n  \"builtinlondon.uk\"\n];\n\nconst candidates = results\n  .filter(r => {\n    const link = (r.link || \"\").toLowerCase();\n\n    // reject obvious generic search/category pages\n    if (\n      link.includes(\"/search/\") ||\n      link.endsWith(\"/job-search\") ||\n      link.includes(\"/jobs/dev-engineering/search\")\n    ) {\n      return false;\n    }\n\n    // reject weak aggregators\n    if (blockedDomains.some(domain => link.includes(domain))) {\n      return false;\n    }\n\n    return true;\n  })\n  .slice(0, 5);\n\nreturn candidates.map(result => ({\n  json: {\n    title: result.title || \"\",\n    job_url: result.link || \"\",\n    snippet: result.snippet || \"\",\n    source: result.source || \"\"\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        -656
+      ],
+      "id": "d4daee48-aebd-4acd-ac1d-ba17c357fba8",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=You are choosing the best web result for a specific job vacancy.\n\nTARGET JOB:\nTitle: {{ $('Code in JavaScript1').item.json.title }}\nCompany: {{ $('Code in JavaScript1').item.json.company }}\nLocation: {{ $('Code in JavaScript1').item.json.location }}\n\nSEARCH RESULT CANDIDATE:\nTitle: {{ $json.title }}\nURL: {{ $json.job_url }}\nSnippet: {{ $json.snippet }}\nSource: {{ $json.source }}\n\nRULES:\n- Prefer an exact individual vacancy page.\n- Reject generic job-search pages, category pages, search result pages, and homepage links.\n- Reject results for a different role.\n- Prefer official employer/recruiter pages.\n- If no official direct vacancy exists, an exact LinkedIn vacancy is acceptable.\n- Do not invent URLs.\n- Judge only the URL provided.\n\nReturn ONLY valid JSON:\n\n{\n  \"decision\": \"ACCEPT\",\n  \"reason\": \"short explanation\"\n}\n\ndecision must be ACCEPT or REJECT."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        1456,
+        -656
+      ],
+      "id": "3e44a115-120b-4389-ba2c-644a26d4f4aa",
+      "name": "Message a model2",
+      "credentials": {
+        "openAiApi": {
+          "id": "UXYaZfhork8tbY2h",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f8b348dd-0c2f-419c-9557-164d0500d657",
+              "leftValue": "={{ $json.output[0].content[0].text }}",
+              "rightValue": "\"decision\": \"ACCEPT\"",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1760,
+        -96
+      ],
+      "id": "78f2b4dc-9257-4ffb-81e5-688248a03ab2",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const decisionText = $json.output[0].content[0].text;\nconst decision = JSON.parse(decisionText);\n\n// Pull the matching search-result candidate that fed this OpenAI item\nconst candidate = $('Code in JavaScript2').item.json;\n\nreturn [{\n  json: {\n    decision: decision.decision,\n    reason: decision.reason,\n    job_url: candidate.job_url,\n    title: candidate.title,\n    snippet: candidate.snippet,\n    source: candidate.source\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2048,
+        -224
+      ],
+      "id": "15c525c0-40d8-4e10-9ba9-d8095a5e3f16",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://production-sfo.browserless.io/function",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "2V3PPm1f2LwoIrwaaab835a2adebeaa4185f4d1a10d42ed44"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/javascript",
+        "body": "=export default async ({ page }) => {   const jobUrl = \"{{ $json.job_url }}\";    await page.goto(jobUrl, {     waitUntil: \"domcontentloaded\",     timeout: 30000   });    const pageData = await page.evaluate(() => {     const text = document.body?.innerText || \"\";      const buttons = [...document.querySelectorAll(\"button, a\")]       .map(el => ({         text: (el.innerText || \"\").trim(),         href: el.href || null       }))       .filter(x =>         x.text.toLowerCase().includes(\"apply\") ||         x.text.toLowerCase().includes(\"easy apply\")       )       .slice(0, 20);      return {       text: text.slice(0, 12000),       buttons     };   });    return {     data: {       title: await page.title(),       final_url: page.url(),       buttons: pageData.buttons,       page_text: pageData.text     },     type: \"application/json\"   }; };",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2256,
+        -224
+      ],
+      "id": "5c65ecb6-b44f-43cf-917a-da85fe3db0a6",
+      "name": "HTTP Request6"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = ($json.data?.page_text || '').toLowerCase();\n\nconst reasons = [];\n\nif (text.includes('strong python')) {\n  reasons.push('Strong Python required');\n}\n\nif (\n  text.includes('mid-senior level') ||\n  text.includes('senior level')\n) {\n  reasons.push('Not entry level');\n}\n\nif (\n  text.includes('2+ years') ||\n  text.includes('2 years of') ||\n  text.includes('3+ years') ||\n  text.includes('3 years of')\n) {\n  reasons.push('Requires more than 1 year experience');\n}\n\nif (\n  text.includes('commercial experience building ai') ||\n  text.includes('commercial experience building automation') ||\n  text.includes('commercial experience building ai, automation or software engineering')\n) {\n  reasons.push('Requires commercial AI/automation experience');\n}\n\nif (\n  text.includes('production deployments rather than purely proof of concept')\n) {\n  reasons.push('Requires production deployment experience');\n}\n\nreturn [{\n  json: {\n    eligible: reasons.length === 0,\n    decision: reasons.length === 0 ? 'APPLY' : 'REJECT',\n    rejection_reasons: reasons,\n    title: $json.data?.title || '',\n    job_url: $json.data?.final_url || ''\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        -224
+      ],
+      "id": "2eb683b6-7cde-4821-bbaf-fb0ea585bbee",
+      "name": "Code in JavaScript4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request5": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Message a model2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model2": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request6": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ce26f88a-2371-41f0-a96b-f7efc88ff2c3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c9921107ff92f865c5adb896a8793c7e16da6218fe43e415ecbd2d8780e78647"
+  },
+  "nodeGroups": [],
+  "id": "VpyHioR0kcIsTGut",
+  "tags": []
+}
